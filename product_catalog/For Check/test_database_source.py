@@ -30,7 +30,7 @@ class Cursor:
             self.rows = [dict(zip(('EXCEL SHEET NAME', 'DATABASE NAME', 'UNOIN'),
                                   (sheet, table, '')))
                          for table, (sheet, _, _) in SCHEMAS.items()
-                         if table not in ('pt','pv') and not (self.missing_mapping and table == 'po')]
+                         if table not in ('pt','pv','sell') and not (self.missing_mapping and table == 'po')]
             self.rows.append({'DATABASE NAME': 'po_extra', 'UNOIN': 'po'})
             for row in self.rows:
                 row['EXCEL File'] = 'POP.xlsx' if row['DATABASE NAME'] in ('m', 'c', 'ch', 'pt') else 'PO.xlsx'
@@ -38,6 +38,8 @@ class Cursor:
             source = sql.rsplit('[', 1)[1].rstrip(']')
             table = 'po' if source == 'po_extra' else source
             columns = SCHEMAS[table][1] + (['priceType','price_value'] if table == 'm' else [])
+            if table == 'po':
+                columns = columns + ['isSellable']
             self.description = [(column,) for column in columns]
             self.rows = [{column: '001' for column in columns}]
             if self.nontext:
@@ -108,7 +110,7 @@ class DatabaseTests(unittest.TestCase):
              patch('database_source.open_database', return_value=(connection, 'dbo')) as opener, \
              patch.dict('sys.modules', {'sqlite3': None}), \
              patch('logging.FileHandler', return_value=logging.NullHandler()), \
-             patch('logging.basicConfig'), redirect_stdout(io.StringIO()):
+             patch('rule21.scan_files'), patch('logging.basicConfig'), redirect_stdout(io.StringIO()):
             exit_code = main(['--database', '--out', directory])
             opener.assert_called_once_with(Path(__file__).resolve().parent.parent / '.env')
             self.assertIn(exit_code, (1, 2))  # synthetic source intentionally has invalid data

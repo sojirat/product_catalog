@@ -1,4 +1,4 @@
-# วิธีรันตรวจข้อมูล PO/POP ข้อ 1–16 และ 19
+# วิธีรันตรวจข้อมูล PO/POP ข้อ 1–16 และ 19–21
 
 เลือกอ่านเฉพาะหมวดของระบบที่ใช้ ทุกคำสั่งรันจากโฟลเดอร์หลักของโปรเจกต์ที่มี `Makefile`, `export` และโฟลเดอร์ `product_catalog`
 
@@ -26,10 +26,10 @@ make setup-check
 ### 2. เลือกคำสั่งตรวจ
 
 ```sh
-# ตรวจทุกข้อ 1–16 และ 19 ด้วย database
+# ตรวจทุกข้อ 1–16 และ 19–21 ด้วย database
 make check-db
 
-# ตรวจทุกข้อ 1–16 และ 19 ด้วย CSV ใน Database โดยไม่เชื่อมฐานข้อมูล
+# ตรวจทุกข้อ 1–16 และ 19–21 ด้วย CSV ใน Database โดยไม่เชื่อมฐานข้อมูล
 make check-db CHECK_ARGS="--csv"
 
 # ตรวจหลายข้อด้วย database
@@ -37,6 +37,12 @@ make check-db CHECK_ARGS="--rules 7 14 15"
 
 # ตรวจหลายข้อด้วย CSV ใน Database
 make check-db CHECK_ARGS="--csv --rules 7 14 15"
+
+# ตรวจเฉพาะข้อ 20 ว่า ProductOffer.isSellable เป็น TRUE ทุกแถว
+make check INPUT_DIR="05112026131200" CHECK_ARGS="--csv --rules 20"
+
+# ตรวจข้อความทุก XLSX/CSV ของรอบ export และ Database
+make check INPUT_DIR="05112026131200" CHECK_ARGS="--csv --rules 21"
 ```
 
 แม้ชื่อคำสั่งเป็น `check-db` แต่เมื่อใส่ `--csv` จะใช้ CSV แทน ไม่เปิดการเชื่อมต่อฐานข้อมูล
@@ -77,7 +83,7 @@ open results
 | ไฟล์ | ใช้ดูอะไร |
 |---|---|
 | `summary.txt` | สรุปกฎที่เลือกและจำนวน Error / Review / Warning เริ่มอ่านไฟล์นี้ก่อน |
-| `Result_check_PO_POP_01-19_ErrorOnly_*.xlsx` | รายละเอียด Error แยกตาม Rule |
+| `Result_check_PO_POP_01-21_ErrorOnly_*.xlsx` | รายละเอียด Error แยกตาม Rule |
 | `Result_Review_Warning_*.xlsx` | รายการ Review และ Warning |
 | `Result_Rule7_NoMainModel_*.xlsx` | Variant ที่ผ่านข้อ 7 เพราะ MAIN_MODEL ไม่มีข้อมูล |
 | `summary.json` | จำนวนข้อมูล, coverage, วันที่ตรวจ และ SHA-256 ของไฟล์ต้นทาง |
@@ -144,10 +150,10 @@ python -m pip install -r ".\product_catalog\For Check\requirements.txt"
 ### 2. เลือกคำสั่งตรวจ
 
 ```powershell
-# ตรวจทุกข้อ 1–16 และ 19 ด้วย database
+# ตรวจทุกข้อ 1–16 และ 19–21 ด้วย database
 & ".\product_catalog\For Check\run_check.cmd" --database
 
-# ตรวจทุกข้อ 1–16 และ 19 ด้วย CSV ใน Database โดยไม่เชื่อมฐานข้อมูล
+# ตรวจทุกข้อ 1–16 และ 19–21 ด้วย CSV ใน Database โดยไม่เชื่อมฐานข้อมูล
 & ".\product_catalog\For Check\run_check.cmd" --csv
 
 # ตรวจหลายข้อด้วย database
@@ -155,6 +161,12 @@ python -m pip install -r ".\product_catalog\For Check\requirements.txt"
 
 # ตรวจหลายข้อด้วย CSV ใน Database
 & ".\product_catalog\For Check\run_check.cmd" --csv --rules 7 14 15
+
+# ตรวจเฉพาะข้อ 20 ว่า ProductOffer.isSellable เป็น TRUE ทุกแถว
+& ".\product_catalog\For Check\run_check.cmd" "05112026131200" --csv --rules 20
+
+# ตรวจข้อความทุก XLSX/CSV ของรอบ export และ Database
+& ".\product_catalog\For Check\run_check.cmd" "05112026131200" --csv --rules 21
 ```
 
 เปลี่ยนเลขหลัง `--rules` เป็นข้อที่ต้องการ โดยคั่นด้วยช่องว่าง รองรับข้อ 1 ถึง 15 และข้อ 9 รวมข้อย่อย 9.1–9.6 หากไม่ใส่ `--rules` จะตรวจทุกข้อ
@@ -193,7 +205,7 @@ explorer ".\results"
 | ไฟล์ | ใช้ดูอะไร |
 |---|---|
 | `summary.txt` | สรุปกฎที่เลือกและจำนวน Error / Review / Warning เริ่มอ่านไฟล์นี้ก่อน |
-| `Result_check_PO_POP_01-19_ErrorOnly_*.xlsx` | รายละเอียด Error แยกตาม Rule |
+| `Result_check_PO_POP_01-21_ErrorOnly_*.xlsx` | รายละเอียด Error แยกตาม Rule |
 | `Result_Review_Warning_*.xlsx` | รายการ Review และ Warning |
 | `Result_Rule7_NoMainModel_*.xlsx` | Variant ที่ผ่านข้อ 7 เพราะ MAIN_MODEL ไม่มีข้อมูล |
 | `summary.json` | จำนวนข้อมูล, coverage, วันที่ตรวจ และ SHA-256 ของไฟล์ต้นทาง |

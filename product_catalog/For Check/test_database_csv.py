@@ -142,11 +142,11 @@ class DatabaseCsvTests(unittest.TestCase):
     def test_csv_cli_selected_and_all_rules_never_connect_and_record_hashes(self):
         mapping = []
         for table, (sheet, columns, _) in SCHEMAS.items():
-            if table in ('pt','pv'):
+            if table in ('pt','pv','sell'):
                 continue
             workbook = 'POP' if table in ('m','c','ch') else 'PO'
             mapping.append([sheet,table,'',workbook,'1'])
-            self.write(table, columns + (['priceType','price_value'] if table == 'm' else []), [])
+            self.write(table, columns + (['priceType','price_value'] if table == 'm' else ['isSellable'] if table == 'po' else []), [])
         self.write('template_mapping', ['EXCEL SHEET NAME','DATABASE NAME','UNOIN','EXCEL File','isActive'], mapping)
         self.write('PRODUCT_MST', ['PRODUCT_ID','MAT_CODE','PRODUCT_TYPE','CATEGORY','EXPIRE_DATE'], [])
         self.write('PRICE_MST', ['PRODUCT_ID','PRICE_ID','PRICE_GROUP','EFFECTIVE_DATE','EXPIRE_DATE'], [])
@@ -159,7 +159,7 @@ class DatabaseCsvTests(unittest.TestCase):
                 connect.assert_not_called()
                 summary = json.loads(next(out.glob('run_*/summary.json')).read_text(encoding='utf-8'))
                 self.assertTrue(summary['input_sha256'])
-                self.assertEqual(summary['selected_rules'], [10] if rules else [*range(1,17), 19])
+                self.assertEqual(summary['selected_rules'], [10] if rules else [*range(1,17), 19, 20, 21])
 
 
 if __name__ == '__main__':

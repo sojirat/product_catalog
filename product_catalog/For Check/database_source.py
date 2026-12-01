@@ -86,6 +86,8 @@ def read_database(validator, env_path, tables=None):
                             break
                         count += 1
                         values = [row[name] for name in required]
+                        if table == 'sell' and isinstance(values[1], bool):
+                            values[1] = 'TRUE' if values[1] else 'FALSE'
                         if table == 'pv' and isinstance(values[2], (int, float, Decimal)):
                             values[2] = str(values[2])
                         if any(value is not None and not isinstance(value, str) for value in values):

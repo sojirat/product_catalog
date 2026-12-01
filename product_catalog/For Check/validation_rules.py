@@ -32,6 +32,7 @@ class RuleValidator:
         self.main_model_lookup = None
         self.main_model_passes = []
         self.selected_rules = list(DEFAULT_RULE_NUMBERS)
+        self.text_scan_check = None
         self.pilot_matches = []
         self.pilot_diagnostics = []
         self.pilot_lookup = None
@@ -118,6 +119,22 @@ class RuleValidator:
             stage(25 + position*50/total,
                   f'Rule {number}/{max(self.selected_rules)} finished in {monotonic()-started:.1f}s; '
                   f'Error={counts["ERROR"]}, Review={counts["REVIEW"]}, Warning={counts["WARNING"]}')
+
+    def rule21(self):
+        if self.text_scan_check is None:
+            self.add(21, 'REVIEW', 'TEXT_SCAN_NO_FILES', 'ยังไม่ระบุไฟล์ XLSX/CSV สำหรับตรวจข้อความข้อ 21')
+            return
+        self.text_scan_check(self)
+
+    def rule20(self):
+        if not self.has(20, 'sell'):
+            return
+        self.coverage['20_checked_rows'] = len(self.rows['sell'])
+        for offer in self.rows['sell']:
+            if offer['is_sellable'] != 'TRUE':
+                self.finding(20, 'PO_NOT_SELLABLE', offer, name='isSellable',
+                             val=offer['is_sellable'], expected='TRUE',
+                             reason=f"ProductOffer.isSellable ต้องเป็น TRUE แต่พบ {offer['is_sellable']!r}")
 
     def rule19(self):
         if not self.has(19, 'po', 'cat'):

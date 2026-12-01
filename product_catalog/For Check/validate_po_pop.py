@@ -93,6 +93,8 @@ class Validator(RuleValidator):
        if value is None: value=''
        if table == 'pv' and col == ix[2] and isinstance(value, (int, float)):
         value=str(value)
+       if table == 'sell' and col == ix[1] and isinstance(value, bool):
+        value='TRUE' if value else 'FALSE'
        if (cell is not None and cell.data_type in ('f','e')) or not isinstance(value,str):
         self.input_error(table,'ค่าที่ใช้เปรียบเทียบเป็นสูตร/error/ไม่ใช่ Text จึงไม่แปลงค่าเอง',src=str(path),sheet=sh.title,rn=rn,related=f'Column {col+1}; value={value!r}')
         valid=False;ok=False
@@ -324,7 +326,7 @@ def _main(argv=None):
  ap.add_argument('--out',type=Path,default=Path(__file__).resolve().parents[2]/'results')
  ap.add_argument('--pilot-dir',type=Path,default=Path(__file__).resolve().parents[2]/'Pilot',help='Pilot CSV directory for opt-in Rule 17')
  ap.add_argument('--old-id-dir',type=Path,default=Path(__file__).resolve().parents[2]/'Old ID',help='Baseline CSV directory for Rule 16')
- ap.add_argument('--rules',type=int,nargs='+',choices=RULE_NUMBERS,help='Rules to check, e.g. --rules 19; omitted: rules 1-16 and 19; special Rules 17 and 18 require explicit selection')
+ ap.add_argument('--rules',type=int,nargs='+',choices=RULE_NUMBERS,help='Rules to check, e.g. --rules 21; omitted: rules 1-16 and 19-21; special Rules 17 and 18 require explicit selection')
  ap.add_argument('--report-rows-per-sheet',type=int,default=DEFAULT_REPORT_ROWS_PER_SHEET,
                  help='Maximum data rows per report sheet, excluding header (default: %(default)s)')
  args=ap.parse_args(argv)
@@ -401,6 +403,9 @@ def _main(argv=None):
    manifest[str(p.resolve())]=digest(p)
   (out/'config_used.json').write_text(json.dumps(conf,ensure_ascii=False,indent=2),encoding='utf-8')
   v=Validator(conf)
+  from rule21 import scan_files
+  text_roots=([source_dir] if args.input_dir else paths)+[source.directory]
+  v.text_scan_check=lambda validator:scan_files(validator,text_roots+[Path(p) for p in manifest],on_source=source.on_source,excluded=out)
   v.run_date=now.date()
   from rule18 import read_mat_codes
   v.mat_code_pilot_lookup=lambda:read_mat_codes(args.pilot_dir,on_source=source.on_source)
@@ -414,13 +419,13 @@ def _main(argv=None):
   if args.input_dir:
    from export_source import read_export_inputs
    read_export_inputs(v,sources,cv_paths,args.env,on_source=lambda p:manifest.__setitem__(str(p),digest(p)))
-  elif args.database:
+  elif args.database and required_tables:
    from database_source import read_database
    read_database(v,args.env,tables=required_tables)
   else:
    from csv_fallback import read_with_fallback
    register=lambda p:manifest.__setitem__(str(p),digest(p))
-   for t in ('po','cat','o','v','l'):
+   for t in ('po','sell','cat','o','v','l'):
     if t in required_tables:read_with_fallback(v,args.po.resolve(),t,SCHEMAS[t][0],args.env,on_source=register)
    for t in ('m','c','ch','pt','pv'):
     if t in required_tables:read_with_fallback(v,args.pop.resolve(),t,SCHEMAS[t][0],args.env,on_source=register)

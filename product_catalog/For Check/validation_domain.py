@@ -2,8 +2,8 @@
 import re
 
 VERSION = '1.2.0'
-RULE_NUMBERS = tuple(range(1, 20))
-DEFAULT_RULE_NUMBERS = (*range(1, 17), 19)
+RULE_NUMBERS = tuple(range(1, 22))
+DEFAULT_RULE_NUMBERS = (*range(1, 17), 19, 20, 21)
 UNIT = 'unit_name-mh_mg00562'
 MODEL = 'model-mh_mg00556'
 MAIN = 'main_model-mh_mg00554'
@@ -15,6 +15,7 @@ SCHEMAS = {
  'pt': ('Product Offer Price', ['Product Offer Price ID', 'priceType'], ['pid', 'price_type']),
  'ch': ('Channel', ['POP_ID', 'ProductOfferPrice.Channel'], ['pid', 'channel']),
  'po': ('ProductOffer', ['Product Id'], ['po']),
+ 'sell': ('ProductOffer', ['Product Id','isSellable'], ['po','is_sellable']),
  'cat': ('Category', ['PO_ID'], ['po']),
  'm': ('Product Offer Price', ['Product Offer Price ID'], ['pid']),
  'o': ('Product Offer Price', ['Product Offer ID','Product Offer Price ID'], ['po','pid']),
@@ -34,6 +35,8 @@ RULE_INPUTS = {
     17: {'v','cv'},
     18: {'v'},
     19: {'po','cat'},
+    20: {'sell'},
+    21: set(),
 }
 PRODUCT_CHAR_COLUMNS = ('MAIN_MODEL', 'BRAND', 'COMPANY', 'COLOR', 'CAPACITY', 'PRODUCT_TYPE',
                         'PRODUCT_SUBTYPE', 'MAT_TYPE', 'MODEL', 'UNIT_NAME')

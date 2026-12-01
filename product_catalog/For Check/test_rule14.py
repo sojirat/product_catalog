@@ -276,13 +276,13 @@ class Rule14Tests(unittest.TestCase):
              patch('database_source.find_product_master',return_value={'001':[{'COMMERCIAL_NAME':'001','SAP_DESCRIPTION':'001','SAP_DESCRIPTION_TH':'001'}]}), \
              patch('database_source.find_variant_masters',return_value=self.reference) as lookup, \
              patch('logging.FileHandler',return_value=logging.NullHandler()), \
-             patch('logging.basicConfig'), redirect_stdout(io.StringIO()):
+             patch('rule21.scan_files'), patch('logging.basicConfig'), redirect_stdout(io.StringIO()):
             main(['--database','--out',directory])
             lookup.assert_called_once_with(Path(__file__).resolve().parent.parent / '.env',['001'])
             summary_path=next(Path(directory).glob('run_*/summary.json'))
             summary=json.loads(summary_path.read_text(encoding='utf-8'))
             self.assertEqual(summary['rules'][13]['status'],'FAIL')
-            path=next(summary_path.parent.glob('*01-19_ErrorOnly*.xlsx'))
+            path=next(summary_path.parent.glob('*01-21_ErrorOnly*.xlsx'))
             wb=load_workbook(path,read_only=True)
             try:
                 self.assertTrue(any(name.startswith('Rule 14 (Errors') for name in wb.sheetnames))

@@ -176,7 +176,7 @@ class ExportSourceTests(unittest.TestCase):
         output_dir = self.root.parent / 'results'
         with patch('export_source.read_export_inputs'), \
              patch('logging.FileHandler', return_value=logging.NullHandler()), \
-             patch('logging.basicConfig'), redirect_stdout(io.StringIO()):
+             patch('rule21.scan_files'), patch('logging.basicConfig'), redirect_stdout(io.StringIO()):
             for _ in range(2):
                 main(['--input-dir', str(round_dir), '--out', str(output_dir)])
         report_dir = output_dir / 'check_30102026201519'

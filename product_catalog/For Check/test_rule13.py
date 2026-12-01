@@ -190,13 +190,13 @@ class Rule13Tests(unittest.TestCase):
              patch('database_source.open_database',return_value=(connection,'dbo')), \
              patch('database_source.find_product_master',return_value={'001':[self.master]}) as lookup, \
              patch('logging.FileHandler',return_value=logging.NullHandler()), \
-             patch('logging.basicConfig'), redirect_stdout(io.StringIO()):
+             patch('rule21.scan_files'), patch('logging.basicConfig'), redirect_stdout(io.StringIO()):
             main(['--database','--out',directory])
             lookup.assert_called_once_with(Path(__file__).resolve().parent.parent / '.env',['001'])
             summary_path = next(Path(directory).glob('run_*/summary.json'))
             summary = json.loads(summary_path.read_text(encoding='utf-8'))
             self.assertEqual(summary['rules'][12]['error_cases'],3)
-            path = next(summary_path.parent.glob('*01-19_ErrorOnly*.xlsx'))
+            path = next(summary_path.parent.glob('*01-21_ErrorOnly*.xlsx'))
             workbook = load_workbook(path,read_only=True)
             try:
                 self.assertIn('Rule 13 (Errors 3)',workbook.sheetnames)

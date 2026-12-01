@@ -143,14 +143,14 @@ class Rule12Tests(unittest.TestCase):
              patch('database_source.open_database', return_value=(connection, 'dbo')), \
              patch('database_source.find_resource_spec_pairs', return_value=set()) as lookup, \
              patch('logging.FileHandler', return_value=logging.NullHandler()), \
-             patch('logging.basicConfig'), redirect_stdout(io.StringIO()):
+             patch('rule21.scan_files'), patch('logging.basicConfig'), redirect_stdout(io.StringIO()):
             main(['--database', '--out', directory])
             lookup.assert_called_once_with(Path(__file__).resolve().parent.parent / '.env',
                                            [('001', 'sim-rs_mg001')])
             summary_path = next(Path(directory).glob('run_*/summary.json'))
             summary = json.loads(summary_path.read_text(encoding='utf-8'))
             self.assertEqual(summary['rules'][11]['status'], 'FAIL')
-            report_path = next(summary_path.parent.glob('*01-19_ErrorOnly*.xlsx'))
+            report_path = next(summary_path.parent.glob('*01-21_ErrorOnly*.xlsx'))
             workbook = load_workbook(report_path, read_only=True)
             try:
                 self.assertIn('Rule 12 (Errors 1)', workbook.sheetnames)

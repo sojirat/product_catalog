@@ -31,11 +31,11 @@ RULE_INPUTS = {
     1: {'m','t'}, 2: {'v','l','t'}, 3: {'t','l','v'}, 4: {'c'},
     5: {'m','c'}, 6: {'m','c','l','v'}, 7: {'m','c','l','v','cv'}, 8: {'m','o','c','cv'},
     9: {'po','m','o','v','l','c','cv'}, 10: {'cv'}, 11: {'v','l','pt','ch'},
-    12: {'cv'}, 13: {'t'}, 14: {'v','l','pv','c'}, 15: {'v'}, 16: set(),
+    12: {'cv'}, 13: {'t'}, 14: {'v','l','pv','c','sell'}, 15: {'v'}, 16: set(),
     17: {'v','cv'},
     18: {'v'},
     19: {'po','cat'},
-    20: {'sell'},
+    20: {'sell','v','l','pv','c'},
     21: set(),
 }
 PRODUCT_CHAR_COLUMNS = ('MAIN_MODEL', 'BRAND', 'COMPANY', 'COLOR', 'CAPACITY', 'PRODUCT_TYPE',

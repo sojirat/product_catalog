@@ -29,6 +29,8 @@ class RuleValidator:
         self.resource_spec_lookup = None
         self.product_master_lookup = None
         self.variant_master_lookup = None
+        self.premium_price_exception_pos = None
+        self.uncertain_price_exception_pos = set()
         self.main_model_lookup = None
         self.main_model_passes = []
         self.selected_rules = list(DEFAULT_RULE_NUMBERS)
@@ -104,6 +106,8 @@ class RuleValidator:
         return next(iter(owners)) if len(owners) == 1 else None
 
     def run(self, rules=None):
+        self.premium_price_exception_pos = None
+        self.uncertain_price_exception_pos.clear()
         self.selected_rules = sorted(set(rules)) if rules is not None else list(DEFAULT_RULE_NUMBERS)
         if not self.selected_rules or any(number not in RULE_NUMBERS for number in self.selected_rules):
             raise ValueError(f'Select at least one rule between 1 and {RULE_NUMBERS[-1]}')
@@ -129,12 +133,25 @@ class RuleValidator:
     def rule20(self):
         if not self.has(20, 'sell'):
             return
+        if self.premium_price_exception_pos is None and 14 not in self.selected_rules:
+            self.rule14(exception_only=True)
+        if self.premium_price_exception_pos is None:
+            if not any(issue['rule'] == '20' and issue['severity'] == 'REVIEW' for issue in self.issues):
+                self.add(20, 'REVIEW', 'VARIANT_MASTER_LOOKUP_UNAVAILABLE',
+                         'ยังตรวจข้อยกเว้น PREMIUM ตามข้อ 14 ไม่สำเร็จ')
+            return
         self.coverage['20_checked_rows'] = len(self.rows['sell'])
         for offer in self.rows['sell']:
-            if offer['is_sellable'] != 'TRUE':
+            if (offer['po'] in self.uncertain_price_exception_pos
+                    and offer['po'] not in self.premium_price_exception_pos):
+                self.finding(20, 'PO_PREMIUM_EXCEPTION_UNCERTAIN', offer, severity='REVIEW',
+                             reason='ตรวจข้อยกเว้น PREMIUM ไม่สำเร็จ เพราะวันที่ราคาไม่ถูกต้อง')
+                continue
+            expected = 'FALSE' if offer['po'] in self.premium_price_exception_pos else 'TRUE'
+            if offer['is_sellable'] != expected:
                 self.finding(20, 'PO_NOT_SELLABLE', offer, name='isSellable',
-                             val=offer['is_sellable'], expected='TRUE',
-                             reason=f"ProductOffer.isSellable ต้องเป็น TRUE แต่พบ {offer['is_sellable']!r}")
+                             val=offer['is_sellable'], expected=expected,
+                             reason=f"ProductOffer.isSellable ต้องเป็น {expected} แต่พบ {offer['is_sellable']!r}")
 
     def rule19(self):
         if not self.has(19, 'po', 'cat'):
@@ -609,18 +626,31 @@ class RuleValidator:
                                      name=label, val=row[field], expected=repr(master[column]),
                                      related='PRODUCT_MST.'+column)
 
-    def rule14(self):
-        if not self.has(14, 'v', 'l', 'pv', 'c'):
+    def rule14(self, *, exception_only=False):
+        report_rule = 20 if exception_only else 14
+        if not self.has(report_rule, 'v', 'l', 'pv', 'c'):
             return
+        bangkok = timezone(timedelta(hours=7))
+        now = datetime.now(bangkok)
+
+        def price_datetime(value):
+            if value in (None, ''):
+                return None
+            date = datetime.fromisoformat(str(value))
+            return date if date.tzinfo is not None else date.replace(tzinfo=bangkok)
+
+        offers = group(self.rows['sell'], 'po')
         variants = [row for row in self.rows['v'] if row['po'] not in self.ex_po]
         links = group(self.rows['l'], 'vid')
         prices = group(self.rows['pv'], 'pid')
         chars = group(self.rows['c'], 'pid')
         pending = []
-        self.coverage['14_checked_variants'] = 0
+        if not exception_only:
+            self.coverage['14_checked_variants'] = 0
         for row in variants:
             def error(code, reason, **values):
-                self.finding(14, code, row, reason=reason, **values)
+                if not exception_only:
+                    self.finding(14, code, row, reason=reason, **values)
             pairs, state = parse_pairs(row['cids'], row['vals'])
             if state not in (None, 'BOTH_EMPTY'):
                 error('VARIANT_CHAR_LIST_INVALID', 'จับคู่ Char ของ Variant ตาม index ไม่ได้: '+state)
@@ -647,20 +677,23 @@ class RuleValidator:
                 continue
             pending.append((row, pop, char_list))
         if not pending:
+            self.premium_price_exception_pos = set()
             return
         try:
             if self.variant_master_lookup is None:
                 raise RuntimeError('Variant master lookup is not configured')
             masters = self.variant_master_lookup(sorted({row['sku'] for row, _, _ in pending}))
         except Exception as exception:
-            self.add(14, 'REVIEW', 'VARIANT_MASTER_LOOKUP_UNAVAILABLE',
+            self.add(report_rule, 'REVIEW', 'VARIANT_MASTER_LOOKUP_UNAVAILABLE',
                      'ตรวจ PRODUCT_MST / PRICE_MST ไม่สำเร็จ ให้ตรวจ .env และสิทธิ์อ่านตารางแล้วรันใหม่',
                      related=type(exception).__name__)
             return
+        self.premium_price_exception_pos = set()
         for number, (row, pop, char_list) in enumerate(pending, 1):
             batch_progress('Rule 14 Variant comparisons', number, len(pending), interval=1000)
             def error(code, reason, **values):
-                self.finding(14, code, row, reason=reason, pid=pop['pid'], **values)
+                if not exception_only:
+                    self.finding(report_rule, code, row, reason=reason, pid=pop['pid'], **values)
             reference = masters[row['sku']]
             products = reference['products']
             multiple_products = len(products) > 1
@@ -671,8 +704,9 @@ class RuleValidator:
                 detail = (f' หลังเทียบ COMPANY กับ Char List company={sorted(companies)!r}' if multiple_products else '')
                 error('VARIANT_PRODUCT_MASTER_COUNT', f'SKU={row["sku"]!r}: ไม่พบ PRODUCT_MST ที่ใช้ตรวจได้{detail}')
                 continue
-            self.coverage['14_checked_variants'] += 1
-            for master in products:
+            if not exception_only:
+                self.coverage['14_checked_variants'] += 1
+            for master in (() if exception_only else products):
                 for column in PRODUCT_CHAR_COLUMNS:
                     source_name = 'storage_capacity' if column == 'CAPACITY' else column
                     actual = char_list[char_key(source_name)]
@@ -712,23 +746,46 @@ class RuleValidator:
                                for price in reference['prices_by_product'][product_id]] if multiple_products
                               else [dict(price, PRODUCT_ID=products[0]['PRODUCT_ID']) for price in reference['prices']])
             matching = [price for price in product_prices if price['PRICE_GROUP'] == price_group]
-            if not matching:
-                error('VARIANT_PRICE_MASTER_MISSING', f'ไม่พบ PRICE_MST ของ PRODUCT_ID={product_ids!r} และ PRICE_GROUP={price_group!r}')
+            active = []
+            try:
+                for price in matching:
+                    start = price_datetime(price.get('EFFECTIVE_DATE'))
+                    end = price_datetime(price.get('EXPIRE_DATE'))
+                    if (start is None or start <= now) and (end is None or now <= end):
+                        active.append((start, price))
+            except (ValueError, TypeError):
+                self.uncertain_price_exception_pos.add(row['po'])
+                error('VARIANT_PRICE_MASTER_MULTIPLE', 'ตรวจ EFFECTIVE_DATE หรือ EXPIRE_DATE ไม่ได้ เนื่องจากรูปแบบไม่ถูกต้อง',
+                      severity='REVIEW', related=f'PRODUCT_ID={product_ids!r}')
                 continue
-            if len(matching) > 1:
+            if not active:
                 try:
-                    dated = []
-                    for price in matching:
-                        value = price.get('EFFECTIVE_DATE')
-                        date = None if value in (None, '') else (value if isinstance(value, datetime) else datetime.fromisoformat(str(value)))
-                        if date is not None:
-                            date = date.replace(tzinfo=timezone.utc) if date.tzinfo is None else date.astimezone(timezone.utc)
-                        dated.append((date, price))
-                    latest = max(date for date, price in dated if date is not None)
-                    matching = [price for date, price in dated if date == latest]
-                except (ValueError, TypeError):
+                    zero_price = Decimal(str(pop['price_value'])) == 0
+                except (InvalidOperation, ValueError):
+                    zero_price = False
+                if zero_price and all(product['PRODUCT_TYPE'] == 'PREMIUM' for product in products):
+                    if row['po']:
+                        self.premium_price_exception_pos.add(row['po'])
+                    if exception_only:
+                        continue
+                    if not self.has(14, 'sell'):
+                        continue
+                    linked_offers = offers[row['po']] if row['po'] else []
+                    if linked_offers and all(offer['is_sellable'] == 'FALSE' for offer in linked_offers):
+                        continue
+                detail = 'ไม่พบราคาที่มีผล ณ เวลาตรวจในกลุ่มที่ตรงกัน' if matching else 'ไม่พบ PRICE_MST ที่ตรงกลุ่ม'
+                error('VARIANT_PRICE_MASTER_MISSING',
+                      f'{detail} สำหรับ PRODUCT_ID={product_ids!r}, PRICE_GROUP={price_group!r} และไม่ผ่านข้อยกเว้น PREMIUM')
+                continue
+            if exception_only:
+                continue
+            matching = [price for _, price in active]
+            if len(active) > 1:
+                latest = max((date for date, _ in active if date is not None), default=None)
+                if latest is None:
                     error('VARIANT_PRICE_MASTER_MULTIPLE', 'เลือกแถวราคาล่าสุดไม่ได้ เพราะ EFFECTIVE_DATE ไม่มีค่าหรือรูปแบบไม่ถูกต้อง', severity='REVIEW', related=f'PRODUCT_ID={product_ids!r}')
                     continue
+                matching = [price for date, price in active if date == latest]
                 if len(matching) != 1:
                     error('VARIANT_PRICE_MASTER_MULTIPLE', f'พบหลายแถวที่ EFFECTIVE_DATE ล่าสุดเท่ากัน: {latest.isoformat()}', severity='REVIEW', related=f'PRODUCT_ID={product_ids!r}')
                     continue

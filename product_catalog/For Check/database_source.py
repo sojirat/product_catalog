@@ -194,7 +194,7 @@ def find_variant_masters(env_path, codes):
                     product_id = product['PRODUCT_ID']
                     if product_id in prices_by_product:
                         continue
-                    cursor.execute(f'SELECT p.[PRICE_GROUP], p.[INC_VAT], p.[EFFECTIVE_DATE] FROM {identifier(schema)}.[PRICE_MST] p '
+                    cursor.execute(f'SELECT p.[PRICE_GROUP], p.[INC_VAT], p.[EFFECTIVE_DATE], p.[EXPIRE_DATE] FROM {identifier(schema)}.[PRICE_MST] p '
                                    f'INNER JOIN {identifier(schema)}.[PRODUCT_MST] m ON p.[PRODUCT_ID] = m.[PRODUCT_ID] '
                                    'WHERE m.[MAT_CODE] = ? AND m.[PRODUCT_ID] = ?', (code, product_id))
                     prices_by_product[product_id] = cursor.fetchall()

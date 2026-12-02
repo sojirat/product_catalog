@@ -29,7 +29,7 @@
 | 17 | กฎพิเศษ ต้องระบุ `--rules 17`: ตรวจ Pilot ว่ามี MODEL ใน Variant และ PRODUCTTYPE/BRAND ใน Char_Value ของ PO เดียวกัน โดยไม่เทียบ Commercial Name | ไม่มี PO/Variant ที่ผ่าน MODEL, PRODUCTTYPE และ BRAND ครบทุกเงื่อนไข |
 | 18 | กฎพิเศษ ต้องระบุ `--rules 18`: ตรวจ MAT_CODE ทุกแถวจาก Pilot/mat_code_*.csv กับ Product Variants.sku พบอย่างน้อยหนึ่งแถวถือว่าผ่าน | MAT_CODE ว่าง หรือไม่พบ SKU ที่ตรงกัน พบหลายแถวไม่เป็น Error |
 | 19 | ทุก PO ในไฟล์ Product Offer ต้องมี `Product Id` ตรงกับ `PO_ID` ในชีต Category อย่างน้อยหนึ่งแถว | ไม่พบแถวที่ตรงกัน |
-| 20 | ทุกแถวใน Product Offer ชีต ProductOffer ต้องมี isSellable เป็น TRUE | isSellable ว่าง, FALSE หรือค่าอื่นที่ไม่ใช่ TRUE |
+| 20 | ตรวจ `isSellable` ในชีต `ProductOffer` โดยทั่วไปต้องเป็น `TRUE` และ PO ที่เข้าเงื่อนไขยกเว้นราคาข้อ 14 ขั้นตอน 6 ต้องเป็น `FALSE` | `isSellable` ว่างหรือไม่ตรงกับค่าที่คาดหวัง |
 | 21 | ตรวจข้อความในทุก XLSX/CSV ของรอบ export และโฟลเดอร์ Database | พบ `�` หรือ `à` หรือ CSV อ่านเป็น UTF-8 ไม่ได้ |
 
 ## รายการยกเว้นการตรวจ Exclude list
@@ -625,7 +625,14 @@ matCode ว่างหรือไม่พบ MAT_CODE เป็น Error ห�
 หาก model ชี้หลายชื่อ หรือชี้กลับมาที่ model เอง ให้แจ้ง Error ไม่ใช้ชื่อที่ model ชี้ไปเทียบกับฐานข้อมูลโดยตรง รายละเอียด Error ระบุเส้นทาง `model -> ชื่อ Char ปลายทาง` พร้อมค่าที่เทียบ
 CAPACITY ใช้ storage_capacity/storageCapacity เท่านั้น ไม่ใช้ Char ชื่อ capacity แทน
 
-6. ใช้ PRODUCT_ID ทั้งหมดจากขั้นตอน 4 เชื่อม PRICE_MST แล้วใช้ price_group จาก Char List เทียบ PRICE_GROUP แบบตรงตัว โดย Char List ต้องมี price_group หนึ่งค่า หากไม่พบแถวราคาที่ตรงกลุ่มให้แจ้ง Error หากพบแถวราคามากกว่าหนึ่งแถวใน PRODUCT_ID ที่เลือกทั้งหมด ให้เลือกแถวที่ `EFFECTIVE_DATE` ล่าสุดเพียงแถวเดียวก่อนเทียบ INC_VAT ในขั้นตอน 7 ไม่เลือกจากราคาที่เท่ากับ POP และไม่แยกเลือกราคาล่าสุดทีละ PRODUCT_ID หาก EFFECTIVE_DATE ล่าสุดเท่ากันหลายแถว ให้เป็น Review และ `complete=false` เพราะยังไม่มีเกณฑ์ตัดสิน หากวันที่บางแถวเป็น NULL หรือข้อความว่าง ให้เลือกจากแถวที่มีวันที่ แต่หากไม่มีวันที่ที่ใช้ได้เลยหรือมีวันที่ผิดรูปแบบให้เป็น Review เมื่อมีแถวราคาเดียวใช้แถวนั้นได้โดยไม่ต้องจัดอันดับวันที่ CSV ต้องมีคอลัมน์ `EFFECTIVE_DATE` และใช้วันเวลารูปแบบ ISO เช่น `2026-11-09 10:58:00` ใน timezone เดียวกัน รายละเอียดราคาที่ไม่ตรงระบุ PRODUCT_ID และ EFFECTIVE_DATE ของแถวที่เลือก
+6. ใช้ `PRODUCT_ID` ทั้งหมดจากขั้นตอน 4 เชื่อม `PRICE_MST` แล้วเทียบ `price_group` จาก Char List กับ `PRICE_GROUP` แบบตรงตัว โดย Char List ต้องมี `price_group` หนึ่งค่า
+   - ใช้ราคาที่ตรงกลุ่มและมีผล ณ เวลาตรวจ โดย `EFFECTIVE_DATE` ต้องไม่เกินเวลาตรวจ และ `EXPIRE_DATE` ต้องไม่ก่อนเวลาตรวจ วันที่ว่างหมายถึงไม่มีขอบเขตด้านนั้น วันที่ไม่มี timezone ใช้เวลาไทย หากไม่มีราคาที่เข้าเงื่อนไข ให้ตรวจข้อยกเว้นต่อไปนี้
+     1. `PRODUCT_TYPE` ของทุกแถว `PRODUCT_MST` ที่เลือกจากขั้นตอน 4 ต้องเป็น `PREMIUM`
+     2. `price_value` ของ Onetime POP จากขั้นตอน 2 ต้องเท่ากับ `0` เมื่อเทียบด้วย Decimal
+     3. นำ `Product Variants.Product Id` จากชีต `Product_Variants` ในไฟล์ Product Offer ไปค้นในคอลัมน์ `Product Id` ของชีต `ProductOffer` ในไฟล์เดียวกัน ต้องพบ PO ที่ตรงกันและมี `isSellable = FALSE`
+   - หากครบทั้งสามเงื่อนไข ให้ถือว่าผ่านการตรวจราคา หากตรวจแล้วมีเงื่อนไขใดไม่ผ่าน ให้แจ้ง Error `VARIANT_PRICE_MASTER_MISSING` หากต้องตรวจ `isSellable` แต่ข้อมูลชีต `ProductOffer` อ่านไม่ได้ ให้เป็น Review
+   - หากพบหลายแถวราคาที่มีผล ให้เลือกแถวที่ `EFFECTIVE_DATE` ล่าสุดเพียงแถวเดียวจาก `PRODUCT_ID` ที่เลือกทั้งหมดก่อนเทียบ `INC_VAT` ในขั้นตอน 7 ไม่เลือกจากราคาที่เท่ากับ POP และไม่แยกเลือกราคาล่าสุดทีละ `PRODUCT_ID` หากวันที่ล่าสุดเท่ากันหลายแถว หรือทุกราคาที่มีผลไม่มี `EFFECTIVE_DATE` ให้เป็น Review และ `complete=false` หากมีราคาที่มีผลเพียงแถวเดียวให้ใช้แถวนั้น
+   - CSV ต้องมี `EFFECTIVE_DATE` และ `EXPIRE_DATE` ในรูปแบบ ISO เช่น `2026-11-09 10:58:00` หากวันที่ผิดรูปแบบให้เป็น Review รายละเอียดราคาที่ไม่ตรงระบุ `PRODUCT_ID` และ `EFFECTIVE_DATE` ของแถวที่เลือก
 7. เทียบ INC_VAT กับ price_value ด้วย Decimal โดย `100` เท่ากับ `100.00` หากค่าไม่ใช่ตัวเลขหรือราคาไม่ตรงให้แจ้ง Error
 
 ใช้รายการยกเว้น PO/POP ตาม config และ XLSX/CSV fallback เดิม ไฟล์ Product Offer Price ต้องมี price_value โดยรองรับเซลล์ตัวเลขสำหรับคอลัมน์นี้
@@ -735,18 +742,19 @@ No., PRODUCTTYPE, BRAND และ MODEL ใช้ค่าจากแถว Pil
 - พบ `PO_ID` ที่ตรงกันอย่างน้อยหนึ่งแถว ให้ถือว่าผ่าน
 - ไม่พบ `PO_ID` ที่ตรงกัน ให้ถือว่าไม่ผ่านและรายงาน `Product Id` ของ PO นั้นเป็น Error
 
-## ข้อ 20 ทุก PO ต้องมี isSellable เป็น TRUE
+## ข้อ 20 ตรวจ isSellable ของทุก PO
 
 ตรวจทุกแถวของไฟล์ Product Offer ชีต `ProductOffer` โดยใช้คอลัมน์ `Product Id` และ `isSellable` รวม PO ที่อยู่ใน `exclude_po_ids` เช่นเดียวกับข้อ 19
 
-- ข้อความ `TRUE` หรือค่า Boolean TRUE จริงใน Excel/ฐานข้อมูล ให้ผ่าน โดยแปลง Boolean เป็นข้อความ TRUE/FALSE เฉพาะคอลัมน์นี้ก่อนตรวจ
-- ค่าว่าง, FALSE และค่าอื่น ให้เป็น Error `PO_NOT_SELLABLE` หนึ่งรายการต่อแถว แม้ Product Id ซ้ำ ต้องรายงานทุกแถวที่ผิด
-- ข้อความเปรียบเทียบตรงตัว ไม่ trim และแยกตัวพิมพ์ใหญ่เล็ก ดังนั้น `true` หรือ ` TRUE ` ไม่ผ่าน CSV ต้องใช้ข้อความ `TRUE`
+- โดยทั่วไป PO ต้องมี `isSellable = TRUE`
+- PO ต้องมี `isSellable = FALSE` หาก Variant ที่เชื่อมถึง PO นั้นเข้าเงื่อนไขยกเว้นราคาตามข้อ 14 ขั้นตอน 6 คือไม่มีราคาที่ตรง `price_group` และมีผล ณ เวลาตรวจ โดย `PRODUCT_TYPE = PREMIUM` ตามเกณฑ์ข้อ 14 พร้อม `price_value = 0` ของ Onetime POP ให้จับคู่ `Product Variants.Product Id` จากชีต `Product_Variants` กับ `Product Id` ในชีต `ProductOffer` ของไฟล์ Product Offer เดียวกัน แล้วตรวจ `isSellable` ของ PO ที่ตรงกัน
+- หาก `isSellable` ว่างหรือไม่ตรงกับค่าที่คาดหวัง ให้เป็น Error `PO_NOT_SELLABLE` หนึ่งรายการต่อแถว แม้ `Product Id` ซ้ำ ต้องรายงานทุกแถวที่ผิด
+- แปลงค่า Boolean ใน Excel/ฐานข้อมูลเป็นข้อความ `TRUE` หรือ `FALSE` เฉพาะคอลัมน์นี้ก่อนตรวจ ข้อความเปรียบเทียบตรงตัว ไม่ trim และแยกตัวพิมพ์ใหญ่เล็ก CSV ต้องใช้ข้อความ `TRUE` หรือ `FALSE` ตามค่าที่คาดหวัง
 - ไม่พบคอลัมน์หรืออ่านข้อมูลไม่ได้ ให้ใช้ fallback ตามกฎกลาง หากยังอ่านไม่สำเร็จ ห้ามสรุปว่าผ่าน
 
-ข้อ 20 รวมในคำสั่งตรวจปกติ หรือเลือกเฉพาะข้อด้วย `--rules 20` อ่านเฉพาะ ProductOffer ไม่ต้องมี Variant, POP, Category หรือ Char_Value เมื่อเลือกข้อ 20 อย่างเดียว รองรับ Excel, CSV export และแหล่งข้อมูลฐานข้อมูล/CSV ตามกฎกลาง
+ข้อ 20 รวมในคำสั่งตรวจปกติ หรือเลือกเฉพาะข้อด้วย `--rules 20` การประเมินข้อยกเว้นใช้ข้อมูล Variant, Onetime POP และข้อมูลอ้างอิง Product Master กับ Price Master ตามข้อ 14 ขั้นตอน 6 ทั้งสองโหมด รองรับ Excel, CSV export และแหล่งข้อมูลฐานข้อมูล/CSV ตามกฎกลาง
 
-ผลอยู่ในชีต `Rule 20` ของ Error Report พร้อม Product Id, ค่า isSellable ที่พบ, ค่า TRUE ที่คาดหวัง และไฟล์/ชีต/แถวต้นทาง รายงาน Error รวมของคำสั่งปกติใช้ชื่อ `Result_check_PO_POP_01-20_ErrorOnly_<วันเวลา>.xlsx` ส่วนกฎพิเศษข้อ 17 และ 18 ยังคงต้องระบุเลือกเอง
+ผลอยู่ในชีต `Rule 20` ของ Error Report พร้อม Product Id, ค่า isSellable ที่พบ, ค่า `TRUE` หรือ `FALSE` ที่คาดหวัง และไฟล์/ชีต/แถวต้นทาง รายงาน Error รวมของคำสั่งปกติใช้ชื่อ `Result_check_PO_POP_01-20_ErrorOnly_<วันเวลา>.xlsx` ส่วนกฎพิเศษข้อ 17 และ 18 ยังคงต้องระบุเลือกเอง
 
 ## ข้อ 21 ตรวจอักขระผิดปกติในทุก XLSX/CSV
 

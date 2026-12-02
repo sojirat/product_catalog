@@ -59,11 +59,12 @@ class DatabaseCsvTests(unittest.TestCase):
     def test_variant_master_join_keeps_duplicates_and_null(self):
         self.write('PRODUCT_MST', ['MAT_CODE','PRODUCT_ID', *PRODUCT_CHAR_COLUMNS], [
             ['001',7,*([r'\N']*len(PRODUCT_CHAR_COLUMNS))]])
-        self.write('PRICE_MST', ['PRODUCT_ID','PRICE_GROUP','INC_VAT','EFFECTIVE_DATE'], [[7,'EUP','100.00','2026-01-01'],[7,'EUP','101','2026-11-09']])
+        self.write('PRICE_MST', ['PRODUCT_ID','PRICE_GROUP','INC_VAT','EFFECTIVE_DATE','EXPIRE_DATE'], [[7,'EUP','100.00','2026-01-01','2026-12-31'],[7,'EUP','101','2026-11-09','9999-12-31']])
         with self.mode(force_csv=True):
             result = find_variant_masters(self.root / '.env', ['001'])
         self.assertIsNone(result['001']['products'][0]['MODEL'])
         self.assertEqual(len(result['001']['prices']), 2)
+        self.assertEqual(result['001']['prices'][0]['EXPIRE_DATE'], '2026-12-31')
 
     def test_missing_file_and_column_raise(self):
         with self.mode(force_csv=True), self.assertRaises(FileNotFoundError):

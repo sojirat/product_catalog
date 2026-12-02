@@ -36,6 +36,37 @@ class Rule14Tests(unittest.TestCase):
         self.assertEqual(self.check(),[])
         self.lookup.assert_called_once_with(['001'])
 
+    def test_price_already_effective_and_unexpired_is_compared(self):
+        self.reference['001']['prices'] = [
+            {'PRICE_GROUP': 'EUP', 'EFFECTIVE_DATE': '2000-01-01',
+             'EXPIRE_DATE': '9999-12-31 23:59:59', 'INC_VAT': '100'},
+            {'PRICE_GROUP': 'EUP', 'EFFECTIVE_DATE': '2100-01-01', 'INC_VAT': '999'},
+        ]
+        self.assertEqual(self.check(), [])
+
+    def test_premium_zero_price_requires_linked_unsellable_offer(self):
+        self.master['PRODUCT_TYPE'] = 'PREMIUM'
+        self.insert('c', 'pop1', 'type-id', 'product_type', 'PREMIUM')
+        self.v.rows['pv'][0]['price_value'] = '0.00'
+        self.v.ready.add('sell')
+        self.insert('sell', 'other-po', 'FALSE')
+        self.insert('sell', 'po1', 'FALSE')
+
+        for prices in ([], [{'PRICE_GROUP': 'STAFF'}],
+                       [{'PRICE_GROUP': 'EUP', 'EFFECTIVE_DATE': '2000-01-01',
+                         'EXPIRE_DATE': '2000-12-31', 'INC_VAT': '100'}]):
+            with self.subTest(prices=prices):
+                self.reference['001']['prices'] = prices
+                self.v.issues.clear()
+                self.assertEqual(self.check(), [])
+
+        self.v.rows['sell'][-1]['is_sellable'] = 'TRUE'
+        self.assertEqual([issue['code'] for issue in self.check()], ['VARIANT_PRICE_MASTER_MISSING'])
+        self.v.issues.clear()
+        self.v.rows['sell'][-1]['is_sellable'] = 'FALSE'
+        self.v.rows['pv'][0]['price_value'] = '1'
+        self.assertEqual([issue['code'] for issue in self.check()], ['VARIANT_PRICE_MASTER_MISSING'])
+
     def test_aliases_for_all_mapped_columns(self):
         self.v.rows['v'][0].update(cids='mainModel,brand,company,color,storageCapacity,productType,product_sub_type,matType,model,unit_name,priceGroup,device_family',
                                          vals='main,ABLEMEN,AWN,STARLIGHT,128,DEVICE,SMARTPHONE,NORM,deviceFamily,piece,EUP,model')
@@ -143,20 +174,20 @@ class Rule14Tests(unittest.TestCase):
     def test_all_matching_products_use_latest_effective_price_after_group_filter(self):
         self.reference['001']['products'].append(dict(self.master, PRODUCT_ID='product2'))
         self.reference['001']['prices_by_product'] = {
-            'product1':[{'PRICE_GROUP':'EUP','INC_VAT':'999','EFFECTIVE_DATE':'2026-01-01'}],
-            'product2':[{'PRICE_GROUP':'EUP','INC_VAT':'100','EFFECTIVE_DATE':'2026-11-09'},
+            'product1':[{'PRICE_GROUP':'EUP','INC_VAT':'999','EFFECTIVE_DATE':'2019-01-01'}],
+            'product2':[{'PRICE_GROUP':'EUP','INC_VAT':'100','EFFECTIVE_DATE':'2020-11-09'},
                         {'PRICE_GROUP':'STAFF','INC_VAT':'1','EFFECTIVE_DATE':'2027-01-01'}]}
         self.assertEqual(self.check(), [])
 
     def test_latest_effective_price_is_selected_for_single_product(self):
         from datetime import datetime
         self.reference['001']['prices'] = [
-            {'PRICE_GROUP':'EUP','INC_VAT':'999','EFFECTIVE_DATE':datetime(2026,1,1)},
-            {'PRICE_GROUP':'EUP','INC_VAT':'100','EFFECTIVE_DATE':'2026-11-09 10:00:00'}]
+            {'PRICE_GROUP':'EUP','INC_VAT':'999','EFFECTIVE_DATE':datetime(2020,1,1)},
+            {'PRICE_GROUP':'EUP','INC_VAT':'100','EFFECTIVE_DATE':'2020-11-09 10:00:00'}]
         self.assertEqual(self.check(), [])
 
     def test_equal_latest_dates_and_invalid_dates_are_review(self):
-        for date in ('2026-11-09', 'invalid'):
+        for date in ('2020-11-09', 'invalid'):
             self.v.issues.clear()
             self.reference['001']['prices'] = [
                 {'PRICE_GROUP':'EUP','INC_VAT':'100','EFFECTIVE_DATE':date},
@@ -190,7 +221,7 @@ class Rule14Tests(unittest.TestCase):
                 writer.writerow(['MAT_CODE','PRODUCT_ID',*PRODUCT_CHAR_COLUMNS])
                 for product_id, company in [(1,'AWN'),(2,'Other')]:
                     writer.writerow(['001',product_id,*[company if c=='COMPANY' else r'\N' for c in PRODUCT_CHAR_COLUMNS]])
-            (root/'PRICE_MST.csv').write_text('PRODUCT_ID,PRICE_GROUP,INC_VAT,EFFECTIVE_DATE\n1,EUP,100,2026-01-01\n2,EUP,999,2026-11-09\n',encoding='utf-8')
+            (root/'PRICE_MST.csv').write_text('PRODUCT_ID,PRICE_GROUP,INC_VAT,EFFECTIVE_DATE,EXPIRE_DATE\n1,EUP,100,2026-01-01,9999-12-31\n2,EUP,999,2026-11-09,9999-12-31\n',encoding='utf-8')
             with source_mode(directory=root,force_csv=True):
                 result=find_variant_masters(root/'.env',['001'])
             self.assertEqual(result['001']['prices_by_product'][1][0]['INC_VAT'],'100')
